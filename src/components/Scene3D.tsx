@@ -7,6 +7,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+import { NAV_SECTIONS } from "./Nav";
 
 const KF = [
   // ── HERO  — face-on, slightly low, taking in the full statue ─────────────
@@ -46,6 +47,22 @@ const SECTIONS: [string, number, number, number][] = [
   ["s-contact",   0.95, 1.00, 5],
 ];
 
+// Vertical field of view. Three.js keeps the vertical FOV fixed, so on tall,
+// narrow (portrait) screens the sides get cut off and the statue is cropped.
+// Below a square aspect, widen the vertical FOV so the horizontal view stays
+// what a square screen would see, capped to avoid fisheye distortion.
+const BASE_FOV = 55;
+const MAX_FOV = 75;
+function fovForAspect(aspect: number): number {
+  if (aspect >= 1) return BASE_FOV;
+  const halfH = Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2));
+  const fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfH / aspect));
+  return Math.min(fov, MAX_FOV);
+}
+
+// Nav hash names (#about, #tour, …) → SECTIONS index
+const NAV_KEYS: Record<string, number> = NAV_SECTIONS;
+
 export default function Scene3D() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -60,7 +77,7 @@ export default function Scene3D() {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.setSize(W, H);
-    renderer.setClearColor(0x00101e);
+    renderer.setClearColor(0x0c2f31);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.90;
     renderer.shadowMap.enabled = true;
@@ -72,27 +89,35 @@ export default function Scene3D() {
     // Deep ocean fog — dense enough to fully dissolve the floor edges before
     // they reach the camera. At density 0.055, 95% fog coverage kicks in at
     // ~54 units — well inside the FADE_END (80 units) on the floor mesh.
-    scene.fog = new THREE.FogExp2(0x00101e, 0.055);
+    scene.fog = new THREE.FogExp2(0x0c2f31, 0.055);
+    // Fog-matched backdrop dome: the background goes through the same fog and
+    // tone mapping as the seabed, so there is no visible horizon line.
+    const backdrop = new THREE.Mesh(
+      new THREE.SphereGeometry(200, 32, 16),
+      new THREE.MeshBasicMaterial({ color: 0x0c2f31, side: THREE.BackSide, fog: true })
+    );
+    scene.add(backdrop);
 
-    const camera = new THREE.PerspectiveCamera(55, W / H, 0.05, 300);
+    const camera = new THREE.PerspectiveCamera(fovForAspect(W / H), W / H, 0.05, 300);
     camera.position.set(0, 0.6, 8.5);
     const clock = new THREE.Clock();
 
     // ── POST-PROCESSING ───────────────────────────────────
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 1.1, 0.9, 0.52);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), 0.85, 0.75, 0.6);
     composer.addPass(bloom);
 
     // ── Seeded RNG ────────────────────────────────────────
     let _s = 42;
     const rng = () => ((_s = (_s * 9301 + 49297) % 233280) / 233280);
 
+
     // ════════════════════════════════
     //  LIGHTING
     // ════════════════════════════════
     // Deep ocean ambient — cool blue-teal wash
-    scene.add(new THREE.AmbientLight(0x041826, 4.5));
+    scene.add(new THREE.AmbientLight(0x0c2f2a, 5.5));
 
     // Filtered sunlight from the surface above — blue-green shaft
     const surfaceLight = new THREE.DirectionalLight(0x40a0c0, 1.6);
@@ -106,7 +131,7 @@ export default function Scene3D() {
     scene.add(floorBounce);
 
     // Lantern glow — warm amber-green like old glass filtering the flame
-    const bulbPt = new THREE.PointLight(0x90cc70, 16, 48);
+    const bulbPt = new THREE.PointLight(0x6fe68a, 18, 48);
     bulbPt.position.set(0, 3.8, 0);
     bulbPt.castShadow = true;
     bulbPt.shadow.mapSize.set(1024, 1024);
@@ -114,7 +139,7 @@ export default function Scene3D() {
     scene.add(bulbPt);
 
     // Warm key — rakes across ceramic glaze from front-top
-    const keyLight = new THREE.DirectionalLight(0xffd090, 1.8);
+    const keyLight = new THREE.DirectionalLight(0xcfe3d6, 1.5);
     keyLight.position.set(-2, 8, 9);
     keyLight.castShadow = true;
     scene.add(keyLight);
@@ -149,20 +174,13 @@ export default function Scene3D() {
     causticF.position.set(2, 4, -6);
     scene.add(causticF);
 
-    // Coral/reef glow — warm bioluminescent accent from floor level
-    const reefGlow = new THREE.PointLight(0xff4060, 2.5, 18);
-    reefGlow.position.set(-6, -8.5, 4);
-    scene.add(reefGlow);
-    const reefGlow2 = new THREE.PointLight(0x40d0c0, 2.0, 16);
-    reefGlow2.position.set(7, -8.5, -3);
-    scene.add(reefGlow2);
 
     // Torso fill light — illuminates the statue body/shoulders below the chin
     // Positioned directly in front of the torso at mid-depth to reveal the marble
     const torsoFill = new THREE.PointLight(0x90c8e0, 5.0, 22);
     torsoFill.position.set(0, -6.0, 4);
     scene.add(torsoFill);
-    const torsoFill2 = new THREE.PointLight(0xffd090, 3.0, 18);
+    const torsoFill2 = new THREE.PointLight(0xa8d0c0, 3.0, 18);
     torsoFill2.position.set(-2, -7.0, 3);
     scene.add(torsoFill2);
 
@@ -180,11 +198,11 @@ export default function Scene3D() {
     gltfLoader.setDRACOLoader(dracoLoader);
 
     const ceramicMat = new THREE.MeshPhysicalMaterial({
-      color: 0xf2ede5,
-      roughness: 0.08,
+      color: 0xc4cbbb,          // weathered green-grey porcelain
+      roughness: 0.42,
       metalness: 0.0,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.3,
       ior: 1.52,
     });
 
@@ -207,12 +225,11 @@ export default function Scene3D() {
           const name = orig?.name ?? "";
           if (name.startsWith("NM_")) {
             if (name === "NM_InnerGlow") {
+              orig.emissiveIntensity = 2.2;
               headGlowMats.push(orig);
             } else if (name === "NM_Butterfly") {
-              // Cut-out wings: alpha test avoids transparency sorting glitches
-              orig.transparent = false;
-              orig.alphaTest = 0.5;
-              orig.side = THREE.DoubleSide;
+              // Butterflies from the Blender model are hidden; firefly lights replace them
+              mesh.visible = false;
             }
             mesh.castShadow = name !== "NM_InnerGlow";
             mesh.receiveShadow = name !== "NM_InnerGlow";
@@ -242,7 +259,7 @@ export default function Scene3D() {
     scene.add(new THREE.Mesh(new THREE.LatheGeometry(innerPts, 64), innerMat));
 
     // ════════════════════════════════
-    //  SHIP LANTERN
+    //  SHIP LANTERN — green glow
     // ════════════════════════════════
     // Rusty chain links hanging from above
     const chainMat = new THREE.MeshStandardMaterial({ color: 0x221810, roughness: 0.88, metalness: 0.55 });
@@ -271,15 +288,14 @@ export default function Scene3D() {
         }
       });
 
-      // Soft glow bloom sphere inside the lantern
+      // Green flame glow inside the lantern glass
       const glowMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.22, 10, 8),
+        new THREE.SphereGeometry(0.24, 16, 12),
         new THREE.MeshBasicMaterial({
-          color: 0xaade88, transparent: true, opacity: 0.55,
+          color: 0x7dff9a, transparent: true, opacity: 0.75,
           blending: THREE.AdditiveBlending, depthWrite: false,
         })
       );
-      glowMesh.position.set(0, 0, 0);
       lanternScene.add(glowMesh);
 
       const wrapper = new THREE.Group();
@@ -289,6 +305,28 @@ export default function Scene3D() {
       scene.add(wrapper);
       lanternGroup = wrapper;
     });
+
+    // Soft green haze around the lantern — the water seems to glow
+    const hazeCanvas = document.createElement("canvas");
+    hazeCanvas.width = hazeCanvas.height = 256;
+    const hctx = hazeCanvas.getContext("2d");
+    if (hctx) {
+      const grd = hctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      grd.addColorStop(0.0, "rgba(190,255,200,1)");
+      grd.addColorStop(0.18, "rgba(90,230,140,0.55)");
+      grd.addColorStop(0.5, "rgba(30,130,90,0.18)");
+      grd.addColorStop(1.0, "rgba(0,40,30,0)");
+      hctx.fillStyle = grd;
+      hctx.fillRect(0, 0, 256, 256);
+    }
+    const haze = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(hazeCanvas),
+      transparent: true, opacity: 0.2, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false,
+    }));
+    haze.scale.set(14, 14, 1);
+    haze.position.set(0, 3.6, -1.0);
+    scene.add(haze);
 
     // ════════════════════════════════
     //  OCEAN FLOOR
@@ -318,7 +356,7 @@ export default function Scene3D() {
 
     // Radial vertex color fade — seabed color at center, fog color at edges.
     // This guarantees a seamless blend regardless of fog density or camera angle.
-    const fogColor  = new THREE.Color(0x00101e); // must match scene.fog color
+    const fogColor  = new THREE.Color(0x0c2f31); // must match scene.fog color
     const seabedColor = new THREE.Color(0x18281a);
     const floorColors = new Float32Array(fvCount * 3);
     // Fade starts at 20 units from center, fully reaches fog color by 80 units.
@@ -351,273 +389,247 @@ export default function Scene3D() {
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // Rocks — pre-seed random positions, then fill when rock.glb loads
-    const rockSpawns: { x: number; z: number; sc: number; ry: number; rx: number }[] = [];
-    for (let i = 0; i < 20; i++) {
-      const a = rng() * Math.PI * 2, r = 2.5 + rng() * 11;
-      rockSpawns.push({ x: Math.cos(a) * r, z: Math.sin(a) * r,
-        sc: 0.55 + rng() * 1.5, ry: rng() * Math.PI * 2, rx: (rng() - 0.5) * 0.3 });
-    }
-    gltfLoader.load('/rock.glb', (gltf) => {
-      const tmpl = gltf.scene;
-      rockSpawns.forEach(p => {
-        const rock = tmpl.clone(true);
-        rock.traverse(c => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-        rock.scale.setScalar(p.sc);
-        rock.rotation.set(p.rx, p.ry, 0);
-        rock.position.set(p.x, -9, p.z);
-        scene.add(rock);
-      });
-    });
+    // Lotus / lily pad positions (shared so the boulders keep clear of them)
+    const LOTUS_SPOTS = [
+      { a: 0.35, r: 3.2, pad: 1.4, flower: 1.25 },
+      { a: 1.15, r: 4.4, pad: 1.1, flower: 0 },
+      { a: 1.85, r: 3.0, pad: 1.6, flower: 1.4 },
+      { a: 2.6,  r: 5.2, pad: 1.2, flower: 1.0 },
+      { a: -0.6, r: 4.8, pad: 1.3, flower: 1.15 },
+      { a: 3.4,  r: 3.6, pad: 1.0, flower: 0 },
+      { a: -1.6, r: 3.4, pad: 1.2, flower: 0.9 },
+      { a: 0.9,  r: 6.4, pad: 1.5, flower: 0 },
+    ];
 
     // ════════════════════════════════
-    //  KELP FOREST
+    //  BOULDERS — realistic weathered rock modelled in Blender (rocks.glb)
     // ════════════════════════════════
-    const kelpMat = new THREE.MeshStandardMaterial({
-      color: 0x1e4a14,
-      emissive: new THREE.Color(0x0a2008),
-      emissiveIntensity: 0.4,
-      roughness: 0.88,
-      side: THREE.DoubleSide,
-    });
-
-    const kelpData: { blades: THREE.Mesh[]; phase: number }[] = [];
-
-    function makeKelp(kx: number, kz: number, height: number) {
-      const g = new THREE.Group();
-      const blades: THREE.Mesh[] = [];
-      const segs = Math.ceil(height / 0.7);
-      for (let s = 0; s < segs; s++) {
-        const w = 0.14 - (s / segs) * 0.06;
-        const blade = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.65), kelpMat);
-        blade.position.y = s * 0.62 + 0.3;
-        blade.rotation.y = s * 0.55 + rng() * 0.5;
-        blade.rotation.z = (rng() - 0.5) * 0.15;
-        g.add(blade);
-        blades.push(blade);
+    // Big boulders sit outside the fish orbits, a medium ring frames the statue,
+    // small stones scatter near the base. All keep clear of the lily pads and
+    // of the low front camera shots (the +Z side of the statue).
+    const rockSpawns: { x: number; z: number; sc: number; ry: number; tilt: number; v: number }[] = [];
+    const FRONT = Math.PI / 2;
+    function placeRocks(count: number, rMin: number, rMax: number, sMin: number, sMax: number) {
+      let tries = 0;
+      while (count > 0 && tries++ < 400) {
+        const a = rng() * Math.PI * 2, r = rMin + rng() * (rMax - rMin);
+        const x = Math.cos(a) * r, z = Math.sin(a) * r;
+        const sc = sMin + rng() * (sMax - sMin);
+        let da = Math.abs(a - FRONT); da = Math.min(da, Math.PI * 2 - da);
+        if (r > 5 && da < 0.6) continue;
+        const nearLotus = LOTUS_SPOTS.some(l =>
+          Math.hypot(x - Math.cos(l.a) * l.r, z - Math.sin(l.a) * l.r) < l.pad * 0.9 + sc * 1.3);
+        if (nearLotus) continue;
+        const nearRock = rockSpawns.some(o => Math.hypot(x - o.x, z - o.z) < (o.sc + sc) * 1.1);
+        if (nearRock) continue;
+        rockSpawns.push({ x, z, sc, ry: rng() * Math.PI * 2, tilt: (rng() - 0.5) * 0.2, v: Math.floor(rng() * 5) });
+        count--;
       }
-      g.position.set(kx, -9, kz);
-      scene.add(g);
-      kelpData.push({ blades, phase: rng() * Math.PI * 2 });
     }
+    placeRocks(9, 11, 17, 2.2, 3.4);
+    placeRocks(10, 7.5, 10.5, 1.1, 1.9);
+    placeRocks(14, 2.6, 7.0, 0.35, 0.8);
 
-    // Kelp clusters around the scene
-    [[-7, 3], [-6, -2], [-8, -5], [6, 4], [7, -1], [8, -6],
-     [-3, 8], [3, 9], [0, 10], [-9, 1], [9, 2], [-5, -8], [5, -7]]
-      .forEach(([kx, kz]) => makeKelp(kx + (rng()-0.5)*0.8, kz + (rng()-0.5)*0.8, 2.5 + rng() * 2.0));
-
-    // ════════════════════════════════
-    //  CORAL — real GLB from Hyper3D
-    // ════════════════════════════════
-    // Color tints for coral variety — vivid reef colors
-    const coralTints = [0xff3050, 0xff7020, 0xffcc20, 0xe030a0, 0x30d0b0, 0xffffff, 0xff60c0, 0x60e0c0];
-
-    const coralSpawns: { x: number; z: number; sc: number; ry: number; tint: number }[] = [];
-    for (let i = 0; i < 18; i++) {
-      const a = rng() * Math.PI * 2, r = 3 + rng() * 10;
-      coralSpawns.push({ x: Math.cos(a) * r, z: Math.sin(a) * r,
-        sc: 0.40 + rng() * 0.90, ry: rng() * Math.PI * 2,
-        tint: coralTints[i % coralTints.length] });
-    }
-
-    gltfLoader.load('/coral.glb', (gltf) => {
-      const tmpl = gltf.scene;
-      coralSpawns.forEach(p => {
-        const coral = tmpl.clone(true);
-        const tintCol = new THREE.Color(p.tint);
-        coral.traverse(c => {
-          if ((c as THREE.Mesh).isMesh) {
-            const m = c as THREE.Mesh;
-            m.castShadow = true;
-            m.receiveShadow = true;
-            // Apply vivid tint — corals should pop with saturated colour
-            const orig = Array.isArray(m.material) ? m.material[0] : m.material;
-            const mat = (orig as THREE.MeshStandardMaterial).clone() as THREE.MeshStandardMaterial;
-            mat.color.lerp(tintCol, 0.75);
-            mat.emissive.copy(tintCol).multiplyScalar(0.18);
-            mat.emissiveIntensity = 1.2;
-            mat.roughness = Math.max(0, mat.roughness - 0.1);
-            mat.needsUpdate = true;
-            m.material = mat;
-          }
-        });
-        coral.scale.setScalar(p.sc);
-        coral.rotation.y = p.ry;
-        coral.position.set(p.x, -9, p.z);
-        scene.add(coral);
+    gltfLoader.load("/rocks.glb", (gltf) => {
+      const variants = [0, 1, 2, 3, 4].map(i => gltf.scene.getObjectByName(`Rock_${i}`));
+      rockSpawns.forEach(p => {
+        const tmpl = variants[p.v];
+        if (!tmpl) return;
+        const rock = tmpl.clone(true);
+        rock.position.set(0, 0, 0);
+        rock.traverse(c => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+        const g = new THREE.Group();
+        g.add(rock);
+        g.scale.setScalar(p.sc);
+        g.rotation.set(p.tilt, p.ry, p.tilt * 0.5);
+        g.position.set(p.x, -9.15 - p.sc * 0.08, p.z);   // settle slightly into the sand
+        scene.add(g);
       });
     });
 
-    // ════════════════════════════════
-    //  SEA TURTLE
-    // ════════════════════════════════
-    gltfLoader.load('/turtle.glb', (gltf) => {
-      const turtleScene = gltf.scene;
-      turtleScene.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const m = child as THREE.Mesh;
-          m.castShadow = true;
-          m.receiveShadow = true;
-        }
-      });
-      const tWrapper = new THREE.Group();
-      tWrapper.add(turtleScene);
-      tWrapper.scale.setScalar(2.4);  // large, majestic
-      const tAng = rng() * Math.PI * 2;
-      const tRx  = 10 + rng() * 4;
-      const tRz  = 9  + rng() * 4;
-      const tBob = rng() * Math.PI * 2;
-      tWrapper.position.set(tRx * Math.cos(tAng), -2.5, tRz * Math.sin(tAng));
-      scene.add(tWrapper);
-      turtleData = { g: tWrapper, rx: tRx, rz: tRz, ang: tAng, spd: 0.032, baseY: -2.5, bob: tBob };
-    });
 
-    // ════════════════════════════════
-    //  STARFISH — ocean floor scatter
-    // ════════════════════════════════
-    const starfishSpawns: { x: number; z: number; sc: number; ry: number }[] = [];
-    for (let i = 0; i < 8; i++) {
-      const a = rng() * Math.PI * 2, r = 3 + rng() * 9;
-      starfishSpawns.push({
-        x: Math.cos(a) * r, z: Math.sin(a) * r,
-        sc: 0.30 + rng() * 0.45, ry: rng() * Math.PI * 2,
-      });
-    }
-    gltfLoader.load('/starfish.glb', (gltf) => {
-      const tmpl = gltf.scene;
-      starfishSpawns.forEach(p => {
-        const sf = tmpl.clone(true);
-        sf.traverse(c => {
-          if ((c as THREE.Mesh).isMesh) {
-            const m = c as THREE.Mesh;
-            m.castShadow = true;
-            m.receiveShadow = true;
-          }
-        });
-        sf.scale.setScalar(p.sc);
-        sf.rotation.y = p.ry;
-        sf.position.set(p.x, -8.85, p.z);   // just above the seabed
-        scene.add(sf);
-      });
-    });
 
-    // ════════════════════════════════
-    //  SHIPWRECK — far background
-    // ════════════════════════════════
-    gltfLoader.load('/shipwreck.glb', (gltf) => {
-      const wreck = gltf.scene;
-      wreck.traverse((child) => {
-        if ((child as THREE.Mesh).isMesh) {
-          const m = child as THREE.Mesh;
-          m.castShadow = true;
-          m.receiveShadow = true;
-          // Deep-water colour shift — cool desaturated blue-green
-          const orig = Array.isArray(m.material) ? m.material[0] : m.material;
-          const mat = (orig as THREE.MeshStandardMaterial).clone() as THREE.MeshStandardMaterial;
-          mat.color.lerp(new THREE.Color(0x1a3a4a), 0.35);
-          mat.roughness = Math.min(1, (mat.roughness || 0.8) + 0.1);
-          mat.needsUpdate = true;
-          m.material = mat;
-        }
-      });
-      wreck.scale.setScalar(8.5);
-      wreck.rotation.set(0, Math.PI * 0.75, 0.12);  // tilted as if settled on seabed
-      wreck.position.set(-10, -8.5, -18);            // far back, resting on the floor
-      scene.add(wreck);
-    });
+
+
 
     // ════════════════════════════════
     //  REALISTIC FISH
     // ════════════════════════════════
 
-    // Species color palette for tinting GLB fish instances
-    const fishTints = [
-      0x1a6fb5,  // Blue tang
-      0xff5500,  // Clownfish orange
-      0x8045b0,  // Anthias purple
-      0xd4a820,  // Yellowtail gold
-      0x248060,  // Green wrasse
-      0xb0c8e0,  // Silverside
-      0xe04020,  // Grouper red
-      0x20a0c0,  // Teal
-      0xc040a0,  // Magenta
+    // Species from the artwork, modelled in Blender (reef_fish.glb):
+    // juvenile emperor angelfish, lionfish, comet goldfish, koi, lined surgeonfish.
+    // Each fish is ~1 unit long, nose toward local +X, and swims with a
+    // vertex-shader body wave that grows toward the tail.
+    const FISH_SPECIES = [
+      { node: "Fish_Angel",   count: 4, size: 1.0,  speed: 0.32, freq: 6.0,  amp: 0.035, yMin: -5, yMax: 3 },
+      { node: "Fish_Lion",    count: 3, size: 1.2,  speed: 0.14, freq: 3.0,  amp: 0.025, yMin: -4.5, yMax: 0 },
+      { node: "Fish_Gold",    count: 5, size: 0.75, speed: 0.36, freq: 7.5,  amp: 0.06,  yMin: -4, yMax: 4 },
+      { node: "Fish_Koi",     count: 3, size: 1.35, speed: 0.30, freq: 5.0,  amp: 0.07,  yMin: -4.5, yMax: 2 },
+      { node: "Fish_Surgeon", count: 5, size: 0.85, speed: 0.42, freq: 8.0,  amp: 0.04,  yMin: -3, yMax: 4 },
     ];
 
-    // ── Turtle orbit data ──────────────────────────────────
-    interface TurtleData {
-      g: THREE.Group;
-      rx: number; rz: number; ang: number; spd: number;
-      baseY: number; bob: number;
-    }
-    let turtleData: TurtleData | null = null;
 
     interface FishData {
       g: THREE.Group;
       rx: number; rz: number; ang: number; spd: number;
       baseY: number; bob: number; phase: number;
+      uTime: { value: number }; freq: number;
     }
     const fish: FishData[] = [];
 
-    // Pre-seed RNG params for 22 fish so they're ready when GLB loads
-    const fishParams: { tint: number; sc: number; rx: number; rz: number; ang: number; baseY: number; spd: number; bob: number; phase: number }[] = [];
-    for (let i = 0; i < 22; i++) {
-      fishParams.push({
-        tint: fishTints[i % fishTints.length],
-        sc:   0.35 + rng() * 0.40,
-        rx:   5.5  + rng() * 7,
-        rz:   5.5  + rng() * 7,
-        ang:  rng() * Math.PI * 2,
-        baseY: -4.0 + rng() * 8,
-        spd:  (0.15 + rng() * 0.40) * (rng() < 0.5 ? 1 : -1),
-        bob:  rng() * Math.PI * 2,
-        phase: rng() * Math.PI * 2,
+    function addSwim(mat: THREE.Material, uTime: { value: number }, freq: number, amp: number, phase: number) {
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = uTime;
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform float uTime;")
+          .replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+            float tw = clamp((0.30 - position.x) / 0.80, 0.0, 1.0);
+            float wave = sin(position.x * 7.0 - uTime * ${freq.toFixed(2)} + ${phase.toFixed(2)});
+            transformed.z += wave * ${amp.toFixed(3)} * (0.25 + tw * tw * 2.2);`
+          );
+      };
+      mat.customProgramCacheKey = () => `swim-${freq.toFixed(2)}-${amp.toFixed(3)}-${phase.toFixed(2)}`;
+    }
+
+    gltfLoader.load("/reef_fish.glb", (fishGltf) => {
+      FISH_SPECIES.forEach((sp) => {
+        const template = fishGltf.scene.getObjectByName(sp.node);
+        if (!template) return;
+        for (let i = 0; i < sp.count; i++) {
+          const instance = template.clone(true);
+          instance.position.set(0, 0, 0);
+          const uTime = { value: 0 };
+          const phase = rng() * Math.PI * 2;
+          const freq = sp.freq * (0.85 + rng() * 0.3);
+          instance.traverse((child) => {
+            const m = child as THREE.Mesh;
+            if (!m.isMesh) return;
+            m.castShadow = true;
+            const mat = (m.material as THREE.MeshStandardMaterial).clone();
+            if (mat.name.endsWith("_Fin")) {
+              mat.transparent = true;
+              mat.depthWrite = false;
+              mat.side = THREE.DoubleSide;
+            }
+            addSwim(mat, uTime, freq, sp.amp, phase);
+            m.material = mat;
+          });
+
+          const wrapper = new THREE.Group();
+          wrapper.add(instance);
+          wrapper.scale.setScalar(sp.size * 1.2 * (0.85 + rng() * 0.3));
+          const rx = 6.2 + rng() * 3.5;
+          const rz = 6.2 + rng() * 3.5;
+          const ang = rng() * Math.PI * 2;
+          const baseY = sp.yMin + rng() * (sp.yMax - sp.yMin);
+          wrapper.position.set(rx * Math.cos(ang), baseY, rz * Math.sin(ang));
+          scene.add(wrapper);
+          fish.push({
+            g: wrapper, rx, rz, ang,
+            spd: sp.speed * (0.8 + rng() * 0.4) * (rng() < 0.5 ? 1 : -1),
+            baseY, bob: rng() * Math.PI * 2, phase, uTime, freq,
+          });
+        }
+      });
+    });
+
+    // ════════════════════════════════
+    //  FIREFLY LIGHTS — drifting points of light around the crown
+    // ════════════════════════════════
+    // No visible bugs, just soft yellow-green lights that wander slowly and
+    // flash on and off at random, like fireflies at night.
+    interface FireflyData {
+      glow: THREE.Sprite;
+      cx: number; cy: number; cz: number; rx: number; ry: number; rz: number;
+      sp: number; ph: number; period: number; offset: number;
+    }
+    const fireflies: FireflyData[] = [];
+    const ffCanvas = document.createElement("canvas");
+    ffCanvas.width = ffCanvas.height = 64;
+    const ffCtx = ffCanvas.getContext("2d");
+    if (ffCtx) {
+      const grd = ffCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grd.addColorStop(0.0, "rgba(250,255,200,1)");
+      grd.addColorStop(0.12, "rgba(214,255,90,0.9)");
+      grd.addColorStop(0.35, "rgba(170,240,60,0.25)");
+      grd.addColorStop(1.0, "rgba(110,200,40,0)");
+      ffCtx.fillStyle = grd;
+      ffCtx.fillRect(0, 0, 64, 64);
+    }
+    const ffGlowTex = new THREE.CanvasTexture(ffCanvas);
+
+    for (let i = 0; i < 24; i++) {
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: ffGlowTex, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending, opacity: 0,
+      }));
+      glow.scale.setScalar(0.4);
+      scene.add(glow);
+      // Most stay around the crown; some wander lower around the statue
+      const low = i % 3 === 0;
+      fireflies.push({
+        glow,
+        cx: 0.4 + (rng() - 0.5) * 2.5,
+        cy: low ? -4 + rng() * 4 : 0.8 + rng() * 3.8,
+        cz: -0.5 + (rng() - 0.5) * 2.5,
+        rx: 1.5 + rng() * 3.0, ry: 0.3 + rng() * 0.6, rz: 1.2 + rng() * 2.2,
+        sp: (0.03 + rng() * 0.05) * (rng() < 0.5 ? 1 : -1),
+        ph: rng() * Math.PI * 2,
+        period: 4.5 + rng() * 5.0,
+        offset: rng() * 10,
       });
     }
 
-    // Load real 3D fish GLB generated by Hyper3D AI, spawn 22 tinted instances
-    gltfLoader.load('/fish.glb', (fishGltf) => {
-      const template = fishGltf.scene;
-
-      fishParams.forEach((p) => {
-        // Clone the full fish scene for each instance
-        const instance = template.clone(true);
-
-        // Apply species color tint to every mesh in the clone
-        const tintCol = new THREE.Color(p.tint);
-        instance.traverse((child) => {
-          if ((child as THREE.Mesh).isMesh) {
-            const m = child as THREE.Mesh;
-            m.castShadow = true;
-            // Clone the material and apply tint, preserving roughness/metalness
-            const orig = Array.isArray(m.material) ? m.material[0] : m.material;
-            const mat = (orig as THREE.MeshStandardMaterial).clone() as THREE.MeshStandardMaterial;
-            // Blend original color with species tint (60% tint, 40% original)
-            const blended = mat.color.clone().lerp(tintCol, 0.65);
-            mat.color.copy(blended);
-            mat.emissive.copy(tintCol).multiplyScalar(0.05);
-            mat.needsUpdate = true;
-            m.material = mat;
+    // ════════════════════════════════
+    //  LOTUS, LILY PADS & THE KEY — at the foot of the statue
+    // ════════════════════════════════
+    gltfLoader.load("/lotus.glb", (gltf) => {
+      const lotus = gltf.scene.getObjectByName("Lotus");
+      const pad = gltf.scene.getObjectByName("LilyPad");
+      const key = gltf.scene.getObjectByName("Key");
+      const glowPetals = (o: THREE.Object3D) => o.traverse((c) => {
+        const m = c as THREE.Mesh;
+        if (m.isMesh) {
+          const mm = (m.material as THREE.MeshStandardMaterial).clone();
+          if (mm.name === "NML_Petal") {
+            mm.emissive = new THREE.Color(0x3a2a2c);
+            mm.emissiveIntensity = 0.6;
           }
-        });
-
-        // The Hyper3D fish is oriented along its natural axis — rotate to face +X
-        instance.rotation.y = Math.PI / 2;
-
-        const wrapper = new THREE.Group();
-        wrapper.add(instance);
-        wrapper.scale.setScalar(p.sc);
-        wrapper.position.set(p.rx * Math.cos(p.ang), p.baseY, p.rz * Math.sin(p.ang));
-        scene.add(wrapper);
-
-        fish.push({
-          g: wrapper,
-          rx: p.rx, rz: p.rz, ang: p.ang,
-          spd: p.spd,
-          baseY: p.baseY,
-          bob: p.bob,
-          phase: p.phase,
-        });
+          m.material = mm;
+          m.castShadow = true;
+          m.receiveShadow = true;
+        }
       });
+      const spots = LOTUS_SPOTS;
+      spots.forEach((p) => {
+        const x = Math.cos(p.a) * p.r, z = Math.sin(p.a) * p.r;
+        if (pad) {
+          const pd = pad.clone(true);
+          glowPetals(pd);
+          pd.scale.setScalar(p.pad);
+          pd.rotation.y = rng() * Math.PI * 2;
+          pd.position.set(x, -8.78, z);
+          scene.add(pd);
+        }
+        if (lotus && p.flower > 0) {
+          const lt = lotus.clone(true);
+          glowPetals(lt);
+          lt.scale.setScalar(p.flower);
+          lt.rotation.y = rng() * Math.PI * 2;
+          lt.position.set(x + 0.15, -8.74, z - 0.1);
+          scene.add(lt);
+        }
+      });
+      if (key) {
+        const k = key.clone(true);
+        glowPetals(k);
+        k.rotation.set(-Math.PI / 2, 0, 0.6);   // lying on the seabed
+        k.scale.setScalar(1.2);
+        k.position.set(1.6, -8.8, 3.6);
+        scene.add(k);
+      }
     });
 
     // ── Fallback: legacy buildFish (never called, kept for TS type safety) ──
@@ -782,6 +794,7 @@ export default function Scene3D() {
     }));
     water.rotation.x = -Math.PI / 2;
     water.position.y = -3.0;
+    water.visible = false;
     scene.add(water);
 
     // ════════════════════════════════
@@ -799,7 +812,7 @@ export default function Scene3D() {
       const w = 0.18 + rng() * 0.45;
       const rayGeo = new THREE.PlaneGeometry(w, 24 + rng() * 6);
       const mat = new THREE.MeshBasicMaterial({
-        color: 0xc8e8ff,
+        color: 0xbfe8d8,
         transparent: true,
         opacity: 0,
         side: THREE.DoubleSide,
@@ -819,7 +832,7 @@ export default function Scene3D() {
         baseX: bx, baseZ: bz,
         phase: rng() * Math.PI * 2,
         freq: 0.18 + rng() * 0.45,    // how fast it pulses
-        peakOpacity: 0.028 + rng() * 0.055,
+        peakOpacity: 0.004 + rng() * 0.01,
         tiltZ, tiltY,
       });
     }
@@ -937,6 +950,14 @@ export default function Scene3D() {
         }
         document.querySelector(`[data-s="${di}"]`)?.classList.toggle("on", st >= s && st <= e);
       });
+      // Highlight the nav link for the section currently on screen
+      // (ranges overlap near the end, so the later section wins)
+      let activeIdx = -1;
+      SECTIONS.forEach(([, s, e, di]) => { if (st >= s && st <= e) activeIdx = di; });
+      document.querySelectorAll<HTMLElement>("#nav [data-section]").forEach((a) => {
+        const name = a.dataset.section || "";
+        a.classList.toggle("active", name !== "top" && NAV_KEYS[name] === activeIdx);
+      });
       document.getElementById("nav")?.classList.toggle("show", st > 0.04);
       document.getElementById("dots")?.classList.toggle("show", st > 0.04);
       if (st > 0.03) document.getElementById("scroll-hint")?.classList.add("hide");
@@ -948,11 +969,11 @@ export default function Scene3D() {
       ipMat.opacity              = iAmt * 0.90;
       innerMat.emissiveIntensity = 0.5 + iAmt * 5.0;
       // Cracked-head interior glow swells as the camera steps inside the light
-      headGlowMats.forEach(m => { m.emissiveIntensity = 2.2 + iAmt * 4.0; });
+      headGlowMats.forEach(m => { m.emissiveIntensity = 2.2 + iAmt * 2.5; });
       renderer.toneMappingExposure          = 0.90 + iAmt * 1.20;
       // Base density 0.055; interior glow section thins fog to ~0.033 at peak
       (scene.fog as THREE.FogExp2).density  = 0.055 - iAmt * 0.022;
-      bloom.strength                        = 1.10 + iAmt * 2.40;
+      bloom.strength                        = 0.85 + iAmt * 1.20;
     }
 
     const handleScroll = () => {
@@ -961,16 +982,35 @@ export default function Scene3D() {
     };
     window.addEventListener("scroll", handleScroll);
 
+    // Scroll to a section's resting point. Smooth for clicks; instant for
+    // deep links on load, so the camera doesn't fly through the whole scene.
+    function goToSection(si: number, smooth: boolean) {
+      const sec = SECTIONS[si];
+      if (!sec) return;
+      const t = sec[1] === 0 ? 0 : (sec[1] + sec[2]) / 2;
+      const top = t * (document.body.scrollHeight - window.innerHeight);
+      window.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+      if (!smooth) { targetT = t; smoothT = t; }
+    }
+
     document.querySelectorAll<HTMLElement>(".dot").forEach((dot) => {
-      dot.addEventListener("click", () => {
-        const si = parseInt(dot.dataset.s || "0");
-        const sec = SECTIONS[si];
-        if (sec) {
-          const mid = (sec[1] + sec[2]) / 2;
-          window.scrollTo({ top: mid * (document.body.scrollHeight - window.innerHeight), behavior: "smooth" });
-        }
-      });
+      dot.addEventListener("click", () => goToSection(parseInt(dot.dataset.s || "0"), true));
     });
+
+    // Nav links with data-section scroll within the scene instead of jumping
+    const handleNavClick = (ev: MouseEvent) => {
+      const link = (ev.target as HTMLElement).closest<HTMLElement>("[data-section]");
+      const name = link?.dataset.section;
+      if (!name || NAV_KEYS[name] === undefined) return;
+      ev.preventDefault();
+      goToSection(NAV_KEYS[name], true);
+      history.replaceState(null, "", name === "top" ? location.pathname : `#${name}`);
+    };
+    document.addEventListener("click", handleNavClick);
+
+    // Deep link, e.g. /#tour from another page or a shared URL
+    const initialSection = NAV_KEYS[location.hash.slice(1)];
+    if (initialSection !== undefined) requestAnimationFrame(() => goToSection(initialSection, false));
 
     const loadEl = document.getElementById("loading");
     if (loadEl) setTimeout(() => loadEl.classList.add("out"), 1000);
@@ -1028,9 +1068,6 @@ export default function Scene3D() {
       causticD.position.set( 6 + Math.cos(t * 0.43) * 2.8, -2 + Math.sin(t * 0.61) * 0.9, -3 + Math.sin(t * 0.38) * 2.0);
       causticE.position.set(-4 + Math.sin(t * 0.66) * 2.5, -1 + Math.cos(t * 0.48) * 0.7, -4 + Math.cos(t * 0.52) * 2.4);
       causticF.position.set( 2 + Math.cos(t * 0.35) * 3.2,  4 + Math.sin(t * 0.27) * 1.1, -6 + Math.sin(t * 0.72) * 1.8);
-      // Reef glows pulse gently like bioluminescence
-      reefGlow.intensity  = 2.0 + Math.sin(t * 1.1) * 0.8;
-      reefGlow2.intensity = 1.8 + Math.cos(t * 0.9) * 0.6;
 
       // God ray beams — each pulses independently at its own frequency & phase
       rays.forEach(r => {
@@ -1053,7 +1090,7 @@ export default function Scene3D() {
       waterGeo.attributes.position.needsUpdate = true;
       waterGeo.computeVertexNormals();
 
-      // Fish — orbit + tail wag + pectoral flutter
+      // Fish — orbit, face the direction of travel, body wave in the shader
       fish.forEach(f => {
         f.ang += f.spd * 0.011;
         f.g.position.set(
@@ -1061,36 +1098,36 @@ export default function Scene3D() {
           f.baseY + Math.sin(t * 0.55 + f.bob) * 0.35,
           f.rz * Math.sin(f.ang)
         );
-        // Face direction of motion (fish +Z forward in GLB, mapped to world swim dir)
-        f.g.rotation.y = -f.ang - Math.PI / 2 + (f.spd > 0 ? 0 : Math.PI);
-        // Gentle body roll when banking through a turn
-        f.g.rotation.z = Math.sin(t * 1.8 + f.phase) * 0.08;
+        const dir = f.spd > 0 ? 1 : -1;
+        const vx = -f.rx * Math.sin(f.ang) * dir;
+        const vz =  f.rz * Math.cos(f.ang) * dir;
+        f.g.rotation.y = Math.atan2(-vz, vx);
+        f.g.rotation.z = Math.cos(t * 0.55 + f.bob) * 0.08;   // pitch with the bob
+        f.uTime.value = t;
       });
 
-      // Sea turtle — slow graceful orbit
-      if (turtleData) {
-        turtleData.ang += turtleData.spd * 0.008;
-        turtleData.g.position.set(
-          turtleData.rx * Math.cos(turtleData.ang),
-          turtleData.baseY + Math.sin(t * 0.28 + turtleData.bob) * 0.55,
-          turtleData.rz * Math.sin(turtleData.ang)
-        );
-        // Face the direction of travel
-        turtleData.g.rotation.y = -turtleData.ang - Math.PI / 2;
-        // Subtle body tilt — turtles bank gently
-        turtleData.g.rotation.z = Math.sin(t * 0.5) * 0.06;
-        turtleData.g.rotation.x = Math.sin(t * 0.28 + turtleData.bob) * 0.04;
-      }
-
-      // Kelp sway
-      kelpData.forEach((kd, ki) => {
-        kd.blades.forEach((blade, bi) => {
-          const depth = bi / kd.blades.length;
-          blade.rotation.z = Math.sin(t * 0.62 + kd.phase + bi * 0.3) * (0.08 + depth * 0.18);
-          blade.rotation.x = Math.cos(t * 0.48 + kd.phase + bi * 0.2) * (0.04 + depth * 0.10);
-        });
-        void ki;
+      // Firefly lights — slow meandering drift; invisible most of the time, then a
+      // short flash (sometimes a double flash) that rises slightly as it glows.
+      fireflies.forEach((f, i) => {
+        const a = t * f.sp + f.ph;
+        const ph = ((t + f.offset) % f.period) / f.period;
+        const flashLen = 0.5 / f.period;               // ~0.5 s flash
+        const dbl = i % 3 === 1;                       // some double-flash
+        let pulse = 0;
+        if (ph < flashLen) pulse = Math.sin((ph / flashLen) * Math.PI);
+        else if (dbl && ph > flashLen * 1.6 && ph < flashLen * 2.4)
+          pulse = 0.8 * Math.sin(((ph - flashLen * 1.6) / (flashLen * 0.8)) * Math.PI);
+        pulse = pulse * pulse;                         // quick rise, quick fade
+        const lift = ph < flashLen * 2.5 ? Math.sin(Math.min(1, ph / (flashLen * 2.5)) * Math.PI) * 0.18 : 0;
+        const x = f.cx + Math.cos(a) * f.rx + Math.sin(t * 0.37 + f.ph * 3) * 0.4;
+        const y = f.cy + Math.sin(t * 0.23 + f.ph) * f.ry + lift;
+        const z = f.cz + Math.sin(a) * f.rz + Math.cos(t * 0.31 + f.ph * 2) * 0.4;
+        f.glow.position.set(x, y, z);
+        (f.glow.material as THREE.SpriteMaterial).opacity = pulse;
+        f.glow.scale.setScalar(0.15 + pulse * 0.4);
       });
+
+
 
       // Rising bubbles with horizontal wobble
       const ppa = pGeo.attributes.position.array as Float32Array;
@@ -1118,6 +1155,7 @@ export default function Scene3D() {
     const handleResize = () => {
       W = window.innerWidth; H = window.innerHeight;
       camera.aspect = W / H;
+      camera.fov = fovForAspect(W / H);
       camera.updateProjectionMatrix();
       renderer.setSize(W, H);
       composer.setSize(W, H);
@@ -1129,6 +1167,7 @@ export default function Scene3D() {
       cancelAnimationFrame(raf);
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", handleResize);
+      document.removeEventListener("click", handleNavClick);
       renderer.dispose();
       composer.dispose();
     };

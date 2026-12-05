@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Nav from "@/components/Nav";
 
 const Scene3D = dynamic(() => import("@/components/Scene3D"), {
   ssr: false,
@@ -30,25 +31,7 @@ export default function Home() {
       <div className="scanlines" />
 
       {/* Navigation */}
-      <nav id="nav">
-        <a className="nav-logo" href="#">
-          New Meridian
-        </a>
-        <ul className="nav-links">
-          <li>
-            <a href="#">About</a>
-          </li>
-          <li>
-            <a href="#">Music</a>
-          </li>
-          <li>
-            <a href="#">Tour</a>
-          </li>
-          <li>
-            <a href="#">Connect</a>
-          </li>
-        </ul>
-      </nav>
+      <Nav onHome />
 
       {/* Progress dots */}
       <div id="dots">

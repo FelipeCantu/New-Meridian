@@ -148,6 +148,7 @@ nav.show .nav-links li:nth-child(1) { opacity: 1; transform: translateY(0); tran
 nav.show .nav-links li:nth-child(2) { opacity: 1; transform: translateY(0); transition-delay: 0.23s; }
 nav.show .nav-links li:nth-child(3) { opacity: 1; transform: translateY(0); transition-delay: 0.31s; }
 nav.show .nav-links li:nth-child(4) { opacity: 1; transform: translateY(0); transition-delay: 0.39s; }
+nav.show .nav-links li:nth-child(5) { opacity: 1; transform: translateY(0); transition-delay: 0.47s; }
 .nav-logo {
   font-family: var(--font-cinzel), serif;
   font-size: 13px;
@@ -171,6 +172,81 @@ nav.show .nav-links li:nth-child(4) { opacity: 1; transform: translateY(0); tran
 }
 .nav-links a:hover {
   color: rgba(160, 230, 235, 0.9);
+}
+/* Current section / page: brighter, with a short glowing underline */
+.nav-links a {
+  position: relative;
+}
+.nav-links a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 4px; /* offset trailing letter-spacing */
+  bottom: -8px;
+  height: 1px;
+  background: rgba(120, 220, 230, 0.9);
+  box-shadow: 0 0 8px rgba(80, 210, 220, 0.7);
+  transform: scaleX(0);
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.nav-links a.active {
+  color: rgba(190, 245, 250, 0.95);
+}
+.nav-links a.active::after {
+  transform: scaleX(1);
+}
+@media (max-width: 720px) {
+  nav {
+    padding: 20px 22px;
+    justify-content: center;
+  }
+  .nav-logo {
+    display: none;
+  }
+  .nav-links {
+    gap: 20px;
+  }
+  .nav-links a {
+    letter-spacing: 2.5px;
+  }
+}
+
+/* ── SUB-PAGES (e.g. /shop) ── */
+.subpage {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 140px 24px 80px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(40, 140, 160, 0.18), transparent 60%),
+    linear-gradient(180deg, #021a24 0%, #010c12 70%);
+}
+.subpage .sec-label {
+  margin-bottom: 18px;
+}
+.subpage-heading {
+  font-family: var(--font-cinzel), serif;
+  font-size: clamp(36px, 6vw, 72px);
+  letter-spacing: 10px;
+  text-transform: uppercase;
+  color: rgba(200, 245, 250, 0.92);
+  text-shadow: 0 0 40px rgba(80, 210, 220, 0.25);
+}
+.subpage-body {
+  margin-top: 22px;
+  max-width: 440px;
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 1.95;
+  color: rgba(190, 235, 240, 0.55);
+}
+.subpage .cta-btn {
+  margin-top: 36px;
+  text-decoration: none;
+  display: inline-block;
 }
 
 /* ── PROGRESS DOTS ── */
@@ -633,4 +709,147 @@ nav.show .nav-links li:nth-child(4) { opacity: 1; transform: translateY(0); tran
   line-height: 1.95;
   color: rgba(190, 235, 240, 0.55);
   max-width: 380px;
+}
+
+/* ══════════════════════════════════════════════
+   PHONES & SMALL TABLETS
+   Desktop places text beside the statue; on narrow screens the statue
+   fills the middle, so text moves above/below it on a dark gradient.
+   ══════════════════════════════════════════════ */
+@media (max-width: 720px) {
+  /* LOADING SCREEN */
+  .load-title {
+    font-size: 18px;
+    letter-spacing: 8px;
+  }
+  .load-sub {
+    letter-spacing: 3px;
+  }
+
+  /* HERO — let "New Meridian" break onto two lines, and sit above the
+     "scroll to explore" hint instead of behind it */
+  #s-hero {
+    padding-bottom: 27vh;
+  }
+  .hero-band {
+    font-size: clamp(32px, 10.5vw, 64px);
+    letter-spacing: 2.2vw;
+    line-height: 1.12;
+    padding: 0 16px;
+  }
+  .hero-tag {
+    font-size: 9px;
+    letter-spacing: 3px;
+    padding: 0 24px;
+    line-height: 1.8;
+  }
+
+  /* ABOUT — full width, anchored to the bottom */
+  #s-about {
+    justify-content: flex-end;
+    padding: 0 24px 8vh;
+    background: linear-gradient(
+      to top,
+      rgba(1, 12, 18, 0.9) 0%,
+      rgba(1, 12, 18, 0.72) 45%,
+      transparent 85%
+    );
+  }
+  .sec-heading {
+    font-size: clamp(24px, 7.5vw, 34px);
+  }
+  .sec-body {
+    margin-top: 14px;
+    font-size: 13px;
+    line-height: 1.75;
+    max-width: none;
+  }
+
+  /* THRESHOLD */
+  #s-threshold .big-text {
+    letter-spacing: 3px;
+    padding: 0 20px;
+  }
+  #s-threshold .sub-text {
+    letter-spacing: 3px;
+    padding: 0 24px;
+  }
+
+  /* ALBUM — the scene is bright and busy here, so anchor to the bottom
+     on a dark gradient like About */
+  #s-album {
+    justify-content: flex-end;
+    align-items: center;
+    padding: 0 24px 9vh;
+    background: linear-gradient(
+      to top,
+      rgba(1, 12, 18, 0.9) 0%,
+      rgba(1, 12, 18, 0.6) 40%,
+      transparent 68%
+    );
+  }
+  .album-block {
+    text-align: center;
+  }
+
+  /* TOUR — full width, anchored under the nav so it never collides with
+     Connect (bottom) while the two cross-fade */
+  #s-tour {
+    justify-content: flex-start;
+    padding: 84px 24px 0;
+    background: linear-gradient(
+      to bottom,
+      rgba(1, 12, 18, 0.9) 0%,
+      rgba(1, 12, 18, 0.65) 55%,
+      transparent 85%
+    );
+  }
+  #s-tour > div > div[style] {
+    margin-top: 16px !important;
+  }
+  .tour-row {
+    flex-wrap: wrap;
+    padding: 10px 0;
+  }
+  .tour-row .date {
+    width: 64px;
+    font-size: 11px;
+  }
+  .tour-row .city {
+    font-size: 14px;
+  }
+  /* Venue drops under the city */
+  .tour-row .venue {
+    flex-basis: 100%;
+    padding-left: 64px;
+    margin-top: 3px;
+    text-align: left;
+    font-size: 10px;
+  }
+  .tour-ticket {
+    margin-top: 16px;
+  }
+
+  /* CONNECT — links wrap instead of running off-screen */
+  #s-contact {
+    padding: 0 24px 9vh;
+    background: linear-gradient(
+      to top,
+      rgba(1, 12, 18, 0.85) 0%,
+      transparent 55%
+    );
+  }
+  .contact-links {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 14px 22px;
+  }
+  .contact-links a {
+    letter-spacing: 3px;
+  }
+
+  /* PROGRESS DOTS — tuck closer to the edge */
+  #dots {
+    right: 10px;
+  }
 }
