@@ -44,16 +44,11 @@ export default function Home() {
       </div>
 
       {/* Scroll hint */}
-      <div id="scroll-hint">
-        <div className="hint-label">Scroll to explore</div>
-        <div className="hint-mouse">
-          <div className="hint-wheel" />
-        </div>
-        <div className="hint-chevrons">
-          <div className="hint-chev" />
-          <div className="hint-chev" />
-          <div className="hint-chev" />
-        </div>
+      <div id="scroll-hint" aria-hidden="true">
+        <span className="hint-label">Scroll</span>
+        <span className="hint-line">
+          <span className="hint-drop" />
+        </span>
       </div>
 
       {/* ─── CONTENT SECTIONS ─── */}

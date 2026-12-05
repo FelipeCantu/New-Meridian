@@ -73,9 +73,15 @@ export default function Scene3D() {
     let W = window.innerWidth;
     let H = window.innerHeight;
 
+    // Phones, tablets and low-core machines get a lighter scene so scrolling
+    // stays smooth: lower render resolution and fewer fish, lights and particles.
+    const lowPower =
+      window.matchMedia("(pointer: coarse)").matches ||
+      (navigator.hardwareConcurrency || 8) <= 4;
+
     // ── RENDERER ──────────────────────────────────────────
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, lowPower ? 1.5 : 2));
     renderer.setSize(W, H);
     renderer.setClearColor(0x0c2f31);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -428,7 +434,7 @@ export default function Scene3D() {
     }
     placeRocks(9, 11, 17, 2.2, 3.4);
     placeRocks(10, 7.5, 10.5, 1.1, 1.9);
-    placeRocks(14, 2.6, 7.0, 0.35, 0.8);
+    placeRocks(lowPower ? 8 : 14, 2.6, 7.0, 0.35, 0.8);
 
     gltfLoader.load("/rocks.glb", (gltf) => {
       const variants = [0, 1, 2, 3, 4].map(i => gltf.scene.getObjectByName(`Rock_${i}`));
@@ -461,11 +467,11 @@ export default function Scene3D() {
     // Each fish is ~1 unit long, nose toward local +X, and swims with a
     // vertex-shader body wave that grows toward the tail.
     const FISH_SPECIES = [
-      { node: "Fish_Angel",   count: 4, size: 1.0,  speed: 0.32, freq: 6.0,  amp: 0.035, yMin: -5, yMax: 3 },
-      { node: "Fish_Lion",    count: 3, size: 1.2,  speed: 0.14, freq: 3.0,  amp: 0.025, yMin: -4.5, yMax: 0 },
-      { node: "Fish_Gold",    count: 5, size: 0.75, speed: 0.36, freq: 7.5,  amp: 0.06,  yMin: -4, yMax: 4 },
-      { node: "Fish_Koi",     count: 3, size: 1.35, speed: 0.30, freq: 5.0,  amp: 0.07,  yMin: -4.5, yMax: 2 },
-      { node: "Fish_Surgeon", count: 5, size: 0.85, speed: 0.42, freq: 8.0,  amp: 0.04,  yMin: -3, yMax: 4 },
+      { node: "Fish_Angel",   count: 4, size: 1.0,  speed: 0.32, freq: 6.0,  amp: 0.035 },
+      { node: "Fish_Lion",    count: 3, size: 1.2,  speed: 0.14, freq: 3.0,  amp: 0.025 },
+      { node: "Fish_Gold",    count: 5, size: 0.75, speed: 0.36, freq: 7.5,  amp: 0.06 },
+      { node: "Fish_Koi",     count: 3, size: 1.35, speed: 0.30, freq: 5.0,  amp: 0.07 },
+      { node: "Fish_Surgeon", count: 5, size: 0.85, speed: 0.42, freq: 8.0,  amp: 0.04 },
     ];
 
 
@@ -497,7 +503,8 @@ export default function Scene3D() {
       FISH_SPECIES.forEach((sp) => {
         const template = fishGltf.scene.getObjectByName(sp.node);
         if (!template) return;
-        for (let i = 0; i < sp.count; i++) {
+        const count = lowPower ? Math.ceil(sp.count * 0.6) : sp.count;
+        for (let i = 0; i < count; i++) {
           const instance = template.clone(true);
           instance.position.set(0, 0, 0);
           const uTime = { value: 0 };
@@ -520,10 +527,16 @@ export default function Scene3D() {
           const wrapper = new THREE.Group();
           wrapper.add(instance);
           wrapper.scale.setScalar(sp.size * 1.2 * (0.85 + rng() * 0.3));
-          const rx = 6.2 + rng() * 3.5;
-          const rz = 6.2 + rng() * 3.5;
+          // Two rings that keep clear of the camera path (which circles at ~7.5-9):
+          // an inner ring around the statue and an outer ring beyond the camera,
+          // kept above the low end-of-page shots.
+          // The inner ring is an oval: wide side to side, shallower front to back,
+          // matching the shape of the branch crown.
+          const inner = rng() < 0.6;
+          const rx = inner ? 5.8 + rng() * 0.7 : 10.5 + rng() * 3.0;
+          const rz = inner ? 4.8 + rng() * 0.6 : rx + (rng() - 0.5) * 0.4;
           const ang = rng() * Math.PI * 2;
-          const baseY = sp.yMin + rng() * (sp.yMax - sp.yMin);
+          const baseY = inner ? -4.5 + rng() * 7.5 : -0.5 + rng() * 4.5;
           wrapper.position.set(rx * Math.cos(ang), baseY, rz * Math.sin(ang));
           scene.add(wrapper);
           fish.push({
@@ -560,7 +573,7 @@ export default function Scene3D() {
     }
     const ffGlowTex = new THREE.CanvasTexture(ffCanvas);
 
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < (lowPower ? 14 : 24); i++) {
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({
         map: ffGlowTex, transparent: true, depthWrite: false,
         blending: THREE.AdditiveBlending, opacity: 0,
@@ -632,155 +645,6 @@ export default function Scene3D() {
       }
     });
 
-    // ── Fallback: legacy buildFish (never called, kept for TS type safety) ──
-    function buildFish(sp: { body: number; belly: number; fin: number; stripe: number | null }): THREE.Group & { tail: THREE.Group; pL: THREE.Mesh; pR: THREE.Mesh } {
-      const g = new THREE.Group() as THREE.Group & { tail: THREE.Group; pL: THREE.Mesh; pR: THREE.Mesh };
-
-      const bodyMat = new THREE.MeshPhysicalMaterial({
-        color: sp.body, roughness: 0.20, metalness: 0.05,
-        clearcoat: 0.8, clearcoatRoughness: 0.08,
-        emissive: new THREE.Color(sp.body).multiplyScalar(0.08),
-      });
-      const bellyMat = new THREE.MeshPhysicalMaterial({
-        color: sp.belly, roughness: 0.25, metalness: 0.02,
-        clearcoat: 0.5, clearcoatRoughness: 0.12,
-      });
-      const finMat = new THREE.MeshPhysicalMaterial({
-        color: sp.fin, roughness: 0.30, side: THREE.DoubleSide,
-        transparent: true, opacity: 0.82,
-        emissive: new THREE.Color(sp.fin).multiplyScalar(0.10),
-      });
-
-      // ── BODY: extruded fish profile — looks like a fish from every angle ──────
-      const profile = new THREE.Shape();
-      // tail end → top back
-      profile.moveTo(-2.0,  0.02);
-      profile.quadraticCurveTo(-1.55,  0.60, -0.90,  0.52);
-      // back top → dorsal fin base
-      profile.quadraticCurveTo(-0.40,  0.48,  0.05,  0.50);
-      // dorsal fin spike
-      profile.lineTo( 0.10,  1.05);
-      profile.lineTo( 0.55,  1.08);
-      profile.lineTo( 0.65,  0.50);
-      // continue to head crown
-      profile.quadraticCurveTo( 1.30,  0.46,  1.95,  0.10);
-      // nose tip
-      profile.quadraticCurveTo( 2.12,  0.00,  1.95, -0.22);
-      // belly
-      profile.quadraticCurveTo( 1.20, -0.48,  0.30, -0.52);
-      // pectoral fin notch
-      profile.lineTo( 0.10, -0.80);
-      profile.lineTo(-0.30, -0.52);
-      // belly continues to tail
-      profile.quadraticCurveTo(-1.10, -0.48, -1.55, -0.22);
-      // lower tail lobe
-      profile.quadraticCurveTo(-1.75, -0.50, -2.0, -0.02);
-      profile.closePath();
-
-      // Belly highlight sub-shape (hole acts as lighter interior)
-      // We handle belly as a separate overlaid mesh instead
-
-      const extSettings = { depth: 0.60, bevelEnabled: true, bevelSize: 0.04, bevelSegments: 2, bevelThickness: 0.04 };
-      const bodyGeo = new THREE.ExtrudeGeometry(profile, extSettings);
-      bodyGeo.center();
-      bodyGeo.applyMatrix4(new THREE.Matrix4().makeScale(1.0, 1.0, 1.0));
-      const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-      g.add(bodyMesh);
-
-      // Belly highlight — lighter lower body
-      const bellyProfile = new THREE.Shape();
-      bellyProfile.moveTo(-1.4, -0.10);
-      bellyProfile.quadraticCurveTo( 0.20, -0.48,  1.60, -0.10);
-      bellyProfile.quadraticCurveTo( 0.20, -0.18, -1.4, -0.10);
-      const bellyExt = { depth: 0.62, bevelEnabled: false };
-      const bellyGeo = new THREE.ExtrudeGeometry(bellyProfile, bellyExt);
-      bellyGeo.center();
-      const bellyMesh = new THREE.Mesh(bellyGeo, bellyMat);
-      g.add(bellyMesh);
-
-      // ── TAIL GROUP — animated wag pivot ─────────────────────────────────────
-      const tailGroup = new THREE.Group();
-      tailGroup.position.x = -2.0;
-
-      // Forked caudal: two triangular lobes extending from tail pivot
-      const tailMat = new THREE.MeshPhysicalMaterial({
-        color: sp.fin, roughness: 0.28, side: THREE.DoubleSide,
-        transparent: true, opacity: 0.86,
-        emissive: new THREE.Color(sp.fin).multiplyScalar(0.12),
-      });
-      const tailExt = { depth: 0.55, bevelEnabled: false };
-
-      const tUp = new THREE.Shape();
-      tUp.moveTo(0,  0.05); tUp.lineTo(-0.85,  0.78); tUp.lineTo(-0.65,  0.05); tUp.closePath();
-      const tUpGeo = new THREE.ExtrudeGeometry(tUp, tailExt);
-      tUpGeo.center();
-      tailGroup.add(new THREE.Mesh(tUpGeo, tailMat));
-
-      const tDn = new THREE.Shape();
-      tDn.moveTo(0, -0.05); tDn.lineTo(-0.85, -0.78); tDn.lineTo(-0.65, -0.05); tDn.closePath();
-      const tDnGeo = new THREE.ExtrudeGeometry(tDn, tailExt);
-      tDnGeo.center();
-      tailGroup.add(new THREE.Mesh(tDnGeo, tailMat));
-
-      g.add(tailGroup);
-
-      // ── PECTORAL FINS — side paddles (animated refs) ─────────────────────────
-      const pShape = new THREE.Shape();
-      pShape.moveTo(0, 0); pShape.quadraticCurveTo(0.50, 0.28, 0.75, 0.05);
-      pShape.quadraticCurveTo(0.55, -0.12, 0, 0);
-      const pExt = { depth: 0.06, bevelEnabled: false };
-      const pFinGeo = new THREE.ExtrudeGeometry(pShape, pExt);
-      pFinGeo.center();
-
-      const pL = new THREE.Mesh(pFinGeo, finMat);
-      pL.position.set(0.15, -0.18, 0.36);
-      pL.rotation.set(0.15, 0.40, 0.20);
-      g.add(pL);
-
-      const pR = new THREE.Mesh(pFinGeo.clone(), finMat);
-      pR.position.set(0.15, -0.18, -0.36);
-      pR.rotation.set(-0.15, -0.40, 0.20);
-      g.add(pR);
-
-      // ── EYE ─────────────────────────────────────────────────────────────────
-      const eye = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 8, 8),
-        new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.05 })
-      );
-      eye.position.set(1.72, 0.22, 0.28);
-      g.add(eye);
-      const eyeShine = new THREE.Mesh(
-        new THREE.SphereGeometry(0.042, 5, 5),
-        new THREE.MeshBasicMaterial({ color: 0xffffff })
-      );
-      eyeShine.position.set(1.82, 0.27, 0.32);
-      g.add(eyeShine);
-
-      // ── STRIPE for clownfish / banded species ────────────────────────────────
-      if (sp.stripe !== null) {
-        const stripeMat = new THREE.MeshStandardMaterial({ color: sp.stripe, roughness: 0.25 });
-        const stripeShape = new THREE.Shape();
-        stripeShape.moveTo(-0.12, -0.80); stripeShape.lineTo( 0.12, -0.80);
-        stripeShape.lineTo( 0.12,  1.05); stripeShape.lineTo(-0.12,  1.05);
-        stripeShape.closePath();
-        const stripeExt = { depth: 0.64, bevelEnabled: false };
-        const stripeGeo = new THREE.ExtrudeGeometry(stripeShape, stripeExt);
-        stripeGeo.center();
-        const s1 = new THREE.Mesh(stripeGeo, stripeMat);
-        s1.position.x = 0.38;
-        g.add(s1);
-        const s2 = s1.clone();
-        s2.position.x = -0.55;
-        g.add(s2);
-      }
-
-      g.tail = tailGroup;
-      g.pL   = pL;
-      g.pR   = pR;
-      return g;
-    }
-
-    // Fish are now spawned inside the gltfLoader.load('/fish.glb') callback above
 
     // ════════════════════════════════
     //  WATER SURFACE
@@ -840,7 +704,7 @@ export default function Scene3D() {
     // ════════════════════════════════
     //  RISING BUBBLES
     // ════════════════════════════════
-    const PC = 1200;
+    const PC = lowPower ? 600 : 1200;
     const pPos = new Float32Array(PC * 3);
     const pVel = new Float32Array(PC);
     const pWobble = new Float32Array(PC); // horizontal wobble phase
@@ -854,9 +718,41 @@ export default function Scene3D() {
     }
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+
+    // Soft round sprites so bubbles and specks are circles, not squares
+    function roundDot(ring: boolean) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const ctx = c.getContext("2d");
+      if (ctx) {
+        if (ring) {
+          // bubble: bright rim, clear middle, small highlight
+          const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+          g.addColorStop(0.0, "rgba(255,255,255,0.15)");
+          g.addColorStop(0.65, "rgba(255,255,255,0.25)");
+          g.addColorStop(0.85, "rgba(255,255,255,0.9)");
+          g.addColorStop(1.0, "rgba(255,255,255,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(32, 32, 30, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,0.9)";
+          ctx.beginPath(); ctx.arc(24, 23, 5, 0, Math.PI * 2); ctx.fill();
+        } else {
+          const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+          g.addColorStop(0.0, "rgba(255,255,255,1)");
+          g.addColorStop(0.4, "rgba(255,255,255,0.5)");
+          g.addColorStop(1.0, "rgba(255,255,255,0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, 64, 64);
+        }
+      }
+      return new THREE.CanvasTexture(c);
+    }
+    const bubbleTex = roundDot(true);
+    const dotTex = roundDot(false);
     const pMat = new THREE.PointsMaterial({
       color: 0xc8e8ff,      // pale silver-blue bubbles
-      size: 0.045,
+      map: bubbleTex,
+      size: 0.07,
       transparent: true, opacity: 0.30,
       blending: THREE.AdditiveBlending,
       depthWrite: false, sizeAttenuation: true,
@@ -865,7 +761,7 @@ export default function Scene3D() {
     scene.add(particles);
 
     // Fine sediment — very small, barely visible drifting dust
-    const SC = 500;
+    const SC = lowPower ? 250 : 500;
     const sPos = new Float32Array(SC * 3);
     for (let i = 0; i < SC; i++) {
       sPos[i * 3]     = (rng() - 0.5) * 28;
@@ -875,7 +771,7 @@ export default function Scene3D() {
     const sGeo = new THREE.BufferGeometry();
     sGeo.setAttribute("position", new THREE.BufferAttribute(sPos, 3));
     const sediment = new THREE.Points(sGeo, new THREE.PointsMaterial({
-      color: 0x8090a0, size: 0.022, transparent: true, opacity: 0.18,
+      color: 0x8090a0, map: dotTex, size: 0.035, transparent: true, opacity: 0.18,
       blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
     }));
     scene.add(sediment);
@@ -892,7 +788,7 @@ export default function Scene3D() {
     const ipGeo = new THREE.BufferGeometry();
     ipGeo.setAttribute("position", new THREE.BufferAttribute(ipPos, 3));
     const ipMat = new THREE.PointsMaterial({
-      color: 0xc0ffee, size: 0.038, transparent: true, opacity: 0,
+      color: 0xc0ffee, map: dotTex, size: 0.06, transparent: true, opacity: 0,
       blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
     });
     scene.add(new THREE.Points(ipGeo, ipMat));
@@ -987,6 +883,8 @@ export default function Scene3D() {
     function goToSection(si: number, smooth: boolean) {
       const sec = SECTIONS[si];
       if (!sec) return;
+      // A tap in the phone menu: unlock page scroll before scrolling
+      document.documentElement.classList.remove("menu-open");
       const t = sec[1] === 0 ? 0 : (sec[1] + sec[2]) / 2;
       const top = t * (document.body.scrollHeight - window.innerHeight);
       window.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
