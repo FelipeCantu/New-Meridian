@@ -188,9 +188,14 @@ export default function Scene3D() {
       ior: 1.52,
     });
 
-    // Head of Gaul — white glazed ceramic.
+    // Head of Gaul — white glazed ceramic, cracked open (themed in Blender).
     // The bust model includes head, neck, and a frame/base below.
     // Positioned so the lower frame is buried in the seabed (floor at y=-9).
+    // Materials named "NM_*" (inner glow, branches, blossoms, butterflies,
+    // broken bisque edge) are authored in Blender and kept as-is; everything
+    // else (the statue and the drifting shards) gets the glazed ceramic.
+    const headGlowMats: THREE.MeshStandardMaterial[] = [];
+    let headShards: THREE.Object3D | null = null;
     gltfLoader.load("/head.glb", (gltf) => {
       const headModel = gltf.scene;
       headModel.position.set(0, -3.5, 0);
@@ -198,9 +203,25 @@ export default function Scene3D() {
       headModel.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
           const mesh = child as THREE.Mesh;
-          mesh.material = ceramicMat;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
+          const orig = mesh.material as THREE.MeshStandardMaterial;
+          const name = orig?.name ?? "";
+          if (name.startsWith("NM_")) {
+            if (name === "NM_InnerGlow") {
+              headGlowMats.push(orig);
+            } else if (name === "NM_Butterfly") {
+              // Cut-out wings: alpha test avoids transparency sorting glitches
+              orig.transparent = false;
+              orig.alphaTest = 0.5;
+              orig.side = THREE.DoubleSide;
+            }
+            mesh.castShadow = name !== "NM_InnerGlow";
+            mesh.receiveShadow = name !== "NM_InnerGlow";
+          } else {
+            mesh.material = ceramicMat;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+          }
+          if (mesh.name.startsWith("NM_Shards")) headShards = mesh;
         }
       });
       scene.add(headModel);
@@ -926,6 +947,8 @@ export default function Scene3D() {
       interiorPt.intensity       = iAmt * 24;
       ipMat.opacity              = iAmt * 0.90;
       innerMat.emissiveIntensity = 0.5 + iAmt * 5.0;
+      // Cracked-head interior glow swells as the camera steps inside the light
+      headGlowMats.forEach(m => { m.emissiveIntensity = 2.2 + iAmt * 4.0; });
       renderer.toneMappingExposure          = 0.90 + iAmt * 1.20;
       // Base density 0.055; interior glow section thins fog to ~0.033 at peak
       (scene.fog as THREE.FogExp2).density  = 0.055 - iAmt * 0.022;
@@ -987,6 +1010,13 @@ export default function Scene3D() {
         bulbPt.position.x = lanternGroup.position.x;
         bulbPt.position.z = lanternGroup.position.z;
       }
+      // Broken ceramic shards drift gently around the cracked crown
+      if (headShards) {
+        const shards = headShards as THREE.Object3D;
+        shards.position.y = Math.sin(t * 0.45) * 0.05;
+        shards.rotation.y = Math.sin(t * 0.21) * 0.015;
+      }
+
       // Chain follows lantern sway at reduced amplitude
       chainGroup.rotation.z = Math.sin(t * 0.35) * 0.035;
       chainGroup.rotation.x = Math.cos(t * 0.27) * 0.022;
